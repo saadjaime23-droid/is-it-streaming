@@ -1,0 +1,20 @@
+{
+  "name": "is-it-streaming",
+  "version": "1.0.0",
+  "description": "Why does my AI answer arrive all at once? Measures when each piece of a streaming response arrives, finds who holds it back, and says how to fix it.",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": { "is-it-streaming": "bin/is-it-streaming.js" },
+  "files": ["bin", "src"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/body.test.js test/curl.test.js test/judge.test.js test/trip.test.js",
+    "docs": "node scripts/docs.js",
+    "build": "node scripts/build.js"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/saadjaime23-droid/is-it-streaming.git" },
+  "homepage": "https://saadjaime23-droid.github.io/is-it-streaming/",
+  "keywords": ["streaming", "sse", "server-sent-events", "llm", "openai", "anthropic", "ai", "chat", "buffering", "nginx", "proxy", "x-accel-buffering", "debugging", "cli"],
+  "author": "Jaime Saad",
+  "license": "MIT"
+}

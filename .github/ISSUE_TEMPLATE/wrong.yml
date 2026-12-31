@@ -1,0 +1,15 @@
+name: It was wrong
+description: It says that it streams and it does not, or it blames somebody innocent
+body:
+  - type: textarea
+    attributes:
+      label: What it said
+      description: The output with --json-report helps the most. Take out the addresses and anything private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What was really happening?
+    validations:
+      required: true

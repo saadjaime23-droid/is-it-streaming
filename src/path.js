@@ -1,0 +1,63 @@
+// Who is between the app and us, according to the headers that each one leaves, and what each one needs so that it does not hold the answer.
+
+const has = (name, pattern = /./) => (headers) => pattern.test(headers[name] ?? '');
+const any = (...tests) => (headers, url) => tests.some((test) => test(headers, url));
+const host = (pattern) => (_, url) => pattern.test(url.hostname);
+
+/**
+ * Each one: the name, how it is recognized, `holds` (it waits for the whole answer or fills a buffer unless told otherwise), `squeezes` (it can compress on the way),
+ * `fix` for each of the two, and `read`, where it is explained.
+ */
+export const PEOPLE = [
+  { key: 'quick', name: 'a Cloudflare quick tunnel (trycloudflare.com)', seen: host(/\.trycloudflare\.com$/), holds: true, never: true, fix: 'Quick tunnels do not support Server-Sent Events. Use a named tunnel, which is free too.', read: 'https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/' },
+  { key: 'apigw', name: 'Amazon API Gateway', seen: any(has('x-amz-apigw-id'), has('apigw-requestid'), host(/\.execute-api\./)), holds: true, fix: 'It waits for the whole answer by default. Use a REST API (an HTTP API cannot stream) and set the response transfer mode of the integration to STREAM. The Lambda has to answer with awslambda.streamifyResponse.', read: 'https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html' },
+  { key: 'lambda', name: 'a Lambda function URL', seen: host(/\.lambda-url\./), holds: true, fix: 'Set InvokeMode to RESPONSE_STREAM in the function URL, and answer with awslambda.streamifyResponse.', read: 'https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html' },
+  { key: 'azure', name: 'Azure Application Gateway', seen: has('server', /Microsoft-Azure-Application-Gateway/i), holds: true, fix: 'Turn off the response buffer of the gateway. It cannot be done from the app.', code: 'az network application-gateway update --name NAME --resource-group GROUP \\\n  --set globalConfiguration.enableResponseBuffering=false', read: 'https://learn.microsoft.com/azure/application-gateway/use-server-sent-events' },
+  { key: 'apim', name: 'Azure API Management', seen: any(has('ocp-apim-trace-location'), host(/\.azure-api\.net$/)), holds: true, fix: 'Set buffer-response="false" in the forward-request policy, and do not log or validate the body.', read: 'https://learn.microsoft.com/azure/api-management/how-to-server-sent-events' },
+  { key: 'kong', name: 'Kong', seen: any(has('via', /kong/i), has('x-kong-proxy-latency')), holds: true, fix: 'Set response_buffering to false in the route, or send X-Accel-Buffering: no from the app.', read: 'https://developer.konghq.com/gateway/performance/large-payloads/' },
+  { key: 'nginx', name: 'nginx', seen: has('server', /nginx|openresty|tengine/i), holds: true, squeezes: true, fix: 'nginx keeps the answer in its buffers by default. Send X-Accel-Buffering: no from the app, or turn it off in that location:', code: 'location /api/chat {\n  proxy_pass http://app;\n  proxy_buffering off;\n  proxy_read_timeout 1h;\n}', squeeze: 'Take text/event-stream out of gzip_types, or write gzip off; in that location.', read: 'https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering' },
+  { key: 'apache', name: 'Apache', seen: has('server', /^apache/i), holds: true, squeezes: true, fix: 'Ask mod_proxy to send each piece as it comes:', code: 'ProxyPass "/api/chat" "http://app/api/chat" flushpackets=on', squeeze: 'Leave it out of mod_deflate:\n  SetEnvIf Request_URI "^/api/chat" no-gzip=1', read: 'https://httpd.apache.org/docs/2.4/mod/mod_proxy.html' },
+  { key: 'iis', name: 'IIS', seen: any(has('server', /microsoft-iis/i), has('x-powered-by', /ARR/)), holds: true, squeezes: true, fix: 'Set responseBufferLimit="0" in the handler of the site, and the response buffer threshold of ARR to 0.', squeeze: 'Turn off the dynamic compression for text/event-stream.', read: 'https://learn.microsoft.com/iis/configuration/system.webserver/handlers/add' },
+  { key: 'litespeed', name: 'LiteSpeed', seen: has('server', /litespeed/i), holds: true, squeezes: true, fix: 'Turn off the response buffering of the external app (respBuffer 0).', squeeze: 'Turn off its compression for that path.', read: 'https://docs.litespeedtech.com/lsws/' },
+  { key: 'railway', name: 'the edge of Railway', seen: any(has('x-railway-edge'), has('server', /railway/i)), squeezes: true, squeeze: 'It has compressed streams that are not text/event-stream. Send Content-Type: text/event-stream or Cache-Control: no-transform.', read: 'https://station.railway.com/questions/edge-proxy-gzip-buffers-chunked-streamin-f5b7bbfd' },
+  { key: 'cloudflare', name: 'Cloudflare', seen: any(has('cf-ray'), has('server', /^cloudflare$/i)), squeezes: true, fix: 'It passes text/event-stream as it comes. With other types it can wait: send Content-Type: text/event-stream and Cache-Control: no-transform. If you use cloudflared, the same.', squeeze: 'Send Cache-Control: no-transform from the app.', read: 'https://developers.cloudflare.com/rules/configuration-rules/response-body-inspection/' },
+  { key: 'cloudfront', name: 'CloudFront', seen: any(has('x-amz-cf-id'), has('via', /cloudfront/i)), squeezes: true, squeeze: 'Turn off "Compress objects automatically" for that path.', read: 'https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html' },
+  { key: 'fastly', name: 'Fastly', seen: has('x-served-by', /^cache-/), squeezes: true, holds: true, fix: 'Turn on streaming miss for that path (set beresp.do_stream = true;) and do not cache it (return(pass);).', squeeze: 'Streaming miss does not work together with compression at the edge. Turn it off for that path.', read: 'https://docs.fastly.com/en/guides/streaming-miss' },
+  { key: 'varnish', name: 'Varnish', seen: any(has('x-varnish'), has('via', /varnish/i)), fix: 'Send that path straight through: return (pipe); in vcl_recv.', read: 'https://varnish-cache.org/docs/' },
+  { key: 'traefik', name: 'Traefik', seen: has('via', /traefik/i), squeezes: true, squeeze: 'Add text/event-stream to the excludedContentTypes of the compress middleware.', read: 'https://doc.traefik.io/traefik/middlewares/http/compress/' },
+  { key: 'caddy', name: 'Caddy', seen: any(has('via', /caddy/i), has('server', /^caddy/i)), squeezes: true, fix: 'It passes text/event-stream as it comes. For other types, write flush_interval -1 inside of reverse_proxy.', squeeze: 'Leave that path out of encode.', read: 'https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#streaming' },
+  { key: 'envoy', name: 'Envoy or Istio', seen: any(has('server', /envoy/i), has('x-envoy-upstream-service-time')), squeezes: true, fix: 'Envoy passes things as they come, unless it has the buffer filter or a filter in Lua or Wasm that reads the body.', squeeze: 'Take text/event-stream out of the content_type list of the compressor.', read: 'https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/buffer_filter' },
+  { key: 'vercel', name: 'Vercel', seen: has('x-vercel-id') },
+  { key: 'netlify', name: 'Netlify', seen: has('x-nf-request-id') },
+  { key: 'google', name: 'Google Cloud Run or App Engine', seen: has('server', /google frontend/i), fix: 'Cloud Run streams. App Engine in the standard environment does not: it waits for the whole answer.', read: 'https://cloud.google.com/run/docs/triggering/https-request' },
+  { key: 'heroku', name: 'Heroku', seen: any(has('via', /vegur|heroku/i), has('server', /heroku/i)) },
+  { key: 'fly', name: 'Fly.io', seen: has('fly-request-id') },
+  { key: 'render', name: 'Render', seen: has('x-render-origin-server') },
+];
+
+/** What the app was made with. These hold things too, before the answer leaves the house. */
+export const APPS = [
+  { key: 'next', name: 'Next.js', seen: any(has('x-powered-by', /next\.js/i), has('x-nextjs-cache'), has('vary', /next-router/i)), squeezes: true, fix: 'Return the Response first and fill it later. If the loop that reads the model is before the return, nothing leaves until it ends:', code: "export async function POST(req) {\n  const answer = await fetch(MODEL, …);      // with stream: true\n  return new Response(answer.body, { headers: {\n    'Content-Type': 'text/event-stream',\n    'Cache-Control': 'no-cache, no-transform',\n    'X-Accel-Buffering': 'no',\n  } });\n}", squeeze: 'Next.js compresses by default. Send Cache-Control: no-transform, or write compress: false in next.config.js.', read: 'https://nextjs.org/docs/app/guides/streaming' },
+  { key: 'express', name: 'Express', seen: has('x-powered-by', /^express$/i), squeezes: true, fix: 'Use res.write() for each piece, and res.flushHeaders() before the first one. Not res.send() or res.json() at the end.', squeeze: 'The compression middleware waits until it has enough. Send Cache-Control: no-transform and it leaves the answer alone, or call res.flush() after each res.write().', read: 'https://expressjs.com/en/resources/middleware/compression.html' },
+  { key: 'php', name: 'PHP', seen: has('x-powered-by', /^php/i), holds: true, squeezes: true, fix: 'PHP keeps 4 KB before it sends anything, and FastCGI keeps more:', code: "while (ob_get_level()) ob_end_flush();\necho \"data: $piece\\n\\n\";\nflush();\n\n# and in nginx, if it is there\nfastcgi_buffering off;", squeeze: "ini_set('zlib.output_compression', '0');", read: 'https://www.php.net/manual/en/function.flush.php' },
+  { key: 'rails', name: 'Ruby on Rails', seen: any(has('x-runtime'), has('server', /puma|unicorn/i)), holds: true, fix: 'Rack::ETag reads the whole answer to sign it. A Last-Modified header stops it:', code: "include ActionController::Live\n\nresponse.headers['Content-Type'] = 'text/event-stream'\nresponse.headers['Last-Modified'] = Time.now.httpdate", read: 'https://api.rubyonrails.org/classes/ActionController/Live.html' },
+  { key: 'django', name: 'Django or Flask', seen: has('server', /^(wsgiserver|werkzeug|gunicorn|daphne)/i), holds: true, squeezes: true, fix: 'Django: StreamingHttpResponse with async def when you serve it with ASGI, and with def when it is WSGI. With the other kind it reads everything first.\nFlask: return Response(generator(), mimetype="text/event-stream").', squeeze: 'GZipMiddleware of Django waits for the whole answer. Leave that view out of it.', read: 'https://docs.djangoproject.com/en/stable/ref/request-response/#streaminghttpresponse-objects' },
+  { key: 'fastapi', name: 'FastAPI or Starlette', seen: has('server', /^(uvicorn|hypercorn|granian)/i), squeezes: true, fix: 'Return StreamingResponse(generator(), media_type="text/event-stream"). Inside of an async def, a client that is not async stops everything until it ends: use AsyncOpenAI and async for.', squeeze: 'GZipMiddleware compressed text/event-stream until February 2025. Update Starlette.', read: 'https://fastapi.tiangolo.com/advanced/custom-response/#streamingresponse' },
+  { key: 'dotnet', name: 'ASP.NET Core', seen: has('server', /^kestrel/i), squeezes: true, fix: 'await Response.Body.FlushAsync() after each piece, and HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering().', squeeze: 'Take text/event-stream out of the MimeTypes of the compression, wildcards included.', read: 'https://learn.microsoft.com/aspnet/core/performance/response-compression' },
+];
+
+/** Who is in the way, from us to the app: { people, app }. */
+export function path(headers, url) {
+  const where = new URL(url);
+  return { people: PEOPLE.filter(({ seen }) => seen(headers, where)), app: APPS.find(({ seen }) => seen(headers, where)) ?? null };
+}
+
+/** The three headers that keep almost everybody from holding a stream, and which ones are missing. X-Accel-Buffering is eaten by nginx: if we do not see it, it may have been there. */
+export function trio(headers, kind, people = []) {
+  const type = headers['content-type'] ?? '', cache = headers['cache-control'] ?? '';
+  return [
+    { name: 'Content-Type', value: 'text/event-stream', good: (kind === 'lines' ? /event-stream|ndjson/i : /event-stream/i).test(type), why: 'many proxies only let this type through as it comes' },
+    { name: 'Cache-Control', value: 'no-cache, no-transform', good: /no-transform/i.test(cache), why: 'nobody may compress it on the way' },
+    { name: 'X-Accel-Buffering', value: 'no', good: /no/i.test(headers['x-accel-buffering'] ?? ''), maybe: !headers['x-accel-buffering'] && people.some(({ key }) => key === 'nginx' || key === 'kong'), why: 'nginx and Kong do not keep it in their buffers. They take this header off, so it can be there although it does not get here' },
+  ];
+}

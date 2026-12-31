@@ -1,0 +1,17 @@
+// Only for the tests of this folder: a certificate for localhost that nobody trusts. It lasts a hundred years, so that the tests do not break by themselves.
+export const KEY = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgasMc05cE1wtQhmOP
+P+CJES98baDtDRB5b86Al0rKbVyhRANCAATkYPOcX61L+xxjj5CM8YwCeCVdH5t9
+QSqT5E6qIVc5UWqwSp8Hq2n/laxCvQO20M61U/5e3BjBBDmBdHH7Pqyb
+-----END PRIVATE KEY-----`;
+export const CERT = `-----BEGIN CERTIFICATE-----
+MIIBlTCCATugAwIBAgIULy5Qty4yJjPakDFRRakgzCPIh7wwCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIzMTIwMTUyMVoYDzIxMjYxMjA3
+MjAxNTIxWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAATkYPOcX61L+xxjj5CM8YwCeCVdH5t9QSqT5E6qIVc5UWqwSp8Hq2n/
+laxCvQO20M61U/5e3BjBBDmBdHH7Pqybo2kwZzAdBgNVHQ4EFgQUHdjt5My1uslm
+qtAg4uFYG35Dcv8wHwYDVR0jBBgwFoAUHdjt5My1uslmqtAg4uFYG35Dcv8wDwYD
+VR0TAQH/BAUwAwEB/zAUBgNVHREEDTALgglsb2NhbGhvc3QwCgYIKoZIzj0EAwID
+SAAwRQIgTto+u2FgdUZ4jkCdW0WDfyFuS1i3E7Y1Yk4/Gh0mmV0CIQDaC2kRp4U3
+RZ7mjOHWjlP1hj+PFqgGr9ljXflloZWEyQ==
+-----END CERTIFICATE-----`;
