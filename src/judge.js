@@ -18,16 +18,25 @@ export function bursts(pieces, events = []) {
 
 // Who cuts a connection that has been quiet, or open, for this long. In seconds, by default.
 export const CLOCKS = [
-  { seconds: 15, quiet: false, who: 'the routes of Envoy and Istio by default', fix: 'Set timeout: 0s in the route, and use idle_timeout.' },
+  { seconds: 15, quiet: false, who: 'the routes of Envoy by default (Istio turns this limit off)', fix: 'Set timeout: 0s in the route, and use idle_timeout.' },
   { seconds: 29, quiet: false, who: 'Amazon API Gateway', fix: 'Use a REST API with responseTransferMode STREAM: it allows up to 15 minutes.' },
-  { seconds: 30, quiet: false, who: 'Heroku (for the first byte) and many load balancers', fix: 'Send something at once, and raise the limit of the load balancer.' },
+  { seconds: 30, quiet: true, who: 'CloudFront (the response timeout of the origin)', fix: 'Send a comment (": ping") every 15 seconds while the model thinks. Or raise it in the origin.' },
   { seconds: 55, quiet: true, who: 'Heroku', fix: 'Send a comment (": ping") every 15 seconds while the model thinks.' },
   { seconds: 60, quiet: true, who: 'nginx (proxy_read_timeout) and the load balancers of AWS (idle timeout)', fix: 'Send a comment (": ping") every 15 seconds while the model thinks. Or raise it: proxy_read_timeout 1h;' },
   { seconds: 100, quiet: true, who: 'YARP', fix: 'Send a comment (": ping") every 15 seconds while the model thinks.' },
   { seconds: 125, quiet: true, who: 'Cloudflare', fix: 'Send a comment (": ping") every 15 seconds while the model thinks.' },
-  { seconds: 300, quiet: false, who: 'Vercel and Cloud Run by default', fix: 'Raise the time limit of the function: maxDuration in Vercel, --timeout in Cloud Run.' },
+  { seconds: 300, quiet: false, who: 'Vercel and Cloud Run by default', fix: 'Raise the time limit of the function: maxDuration in Vercel (in its free plan, 300 is the most), --timeout in Cloud Run.' },
 ];
-const clock = (quiet, total) => CLOCKS.find((each) => { const seconds = (each.quiet ? quiet : total) / 1000; return seconds >= each.seconds - 0.7 && seconds <= each.seconds + Math.max(1.5, each.seconds * 0.02); }) ?? null;
+// Who gets tired of waiting for the first byte, and says it with an error.
+export const FIRST = [
+  { seconds: 29, status: [504], who: 'Amazon API Gateway' },
+  { seconds: 30, status: [503], who: 'Heroku (H12)', key: 'heroku' },
+  { seconds: 30, status: [504], who: 'CloudFront', key: 'cloudfront' },
+  { seconds: 60, status: [504], who: 'nginx (proxy_read_timeout) and the load balancers of AWS' },
+  { seconds: 125, status: [524], who: 'Cloudflare' },
+];
+const tired = (status, wait) => FIRST.find((each) => each.status.includes(status) && Math.abs(wait / 1000 - each.seconds - 0.5) < 1.5) ?? null;
+const clock = (quiet, total) => CLOCKS.find((each) => { const seconds = (each.quiet ? quiet : total) / 1000; return seconds >= each.seconds - 0.7 && seconds <= each.seconds + Math.max(0.9, each.seconds * 0.02); }) ?? null;
 
 /**
  * verdict: 'streams', 'cut' (somebody hung up before the end), 'once' (all at the end), 'lumps' (in big pieces), 'json' (not a stream), 'short' (too quick to tell), 'empty', 'refused'.
@@ -42,6 +51,7 @@ export function judge(result, body, clear = result.pieces) {
   const talk = events.filter((each) => each.words), biggest = Math.max(0, ...list.map((each) => each.bytes)), bytes = list.reduce((sum, each) => sum + each.bytes, 0);
   const about = { bursts: list, wait: first, span, total, quiet, tail, units, firstWord: talk[0]?.at ?? null, pace: talk.length > 4 && span > 250 ? talk.length / ((talk.at(-1).at - talk[0].at) / 1000) : null, biggest: bytes ? biggest / bytes : 0, bulk: list.find((each) => each.bytes === biggest)?.at ?? first, cut: null };
 
+  if (result.status >= 500) about.tired = tired(result.status, result.headed);
   const said = events.some((each) => each.last);
   if (result.how === 'cut' || (result.how === 'end' && !said && events.length > 3 && body.family)) about.cut = { sure: result.how === 'cut', clock: clock(tail, total) };
 

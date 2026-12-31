@@ -59,9 +59,11 @@ export function read(pieces, type = '') {
   const base = { bytes: all.length, text, events: [], family: null, split: 0, crowded: 0 };
   if (!all.length) return { ...base, kind: 'empty' };
 
-  const event = (from, to, name, data) => {
+  const event = (from, to, name, data, line = '') => {
     const json = parse(data);
-    return { at: pieces[where(to - 1)].at, from, to, name, text: data, words: words(json), last: ends(name, data, json), family: family(json) };
+    // The old way of the Vercel AI SDK: 0:"a word" for the text, and d:{…} at the end.
+    const old = /^0:"/.test(line) && typeof json === 'string';
+    return { at: pieces[where(to - 1)].at, from, to, name, text: data, words: old ? json : words(json), last: /^d:\{/.test(line) || ends(name, data, json), family: old ? 'Vercel AI SDK' : family(json) };
   };
   let kind, events = [];
   if (/text\/event-stream/i.test(type) || /^(:|data:|event:|id:|retry:)/.test(text.replace(/^\uFEFF/, ''))) {
@@ -83,7 +85,9 @@ export function read(pieces, type = '') {
     else if (lines.length > 2 && lines.slice(0, 20).filter((line) => parse(line) !== undefined || /^\w:/.test(line)).length >= Math.min(lines.length, 20) * 0.8) {
       kind = 'lines';
       let from = 0;
-      for (const { index } of all.toString('latin1').matchAll(/\n/g)) { const line = all.subarray(from, index).toString('utf8').trim(); if (line) events.push(event(from, index + 1, null, line.replace(/^\w:/, ''))); from = index + 1; }
+      // The last line can come without its line break.
+      const flat = all.toString('latin1'), breaks = [...[...flat.matchAll(/\n/g)].map(({ index }) => index), ...(flat.endsWith('\n') ? [] : [flat.length])];
+      for (const index of breaks) { const line = all.subarray(from, index).toString('utf8').trim(); if (line) events.push(event(from, Math.min(index + 1, all.length), null, line.replace(/^\w:/, ''), line)); from = index + 1; }
     } else kind = /^\s*(<!doctype|<html)/i.test(text) ? 'html' : 'text';
   }
   // Where a piece ends has nothing to do with where an event ends. Code that forgets it works at home and breaks in production.

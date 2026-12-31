@@ -66,3 +66,14 @@ test('the compression comes off, and each piece keeps its time', async () => {
   assert.equal(await decode(at([[1, 'x']]), 'something-new'), null);
   assert.deepEqual((await decode(at([[1, 'this is not gzip']]), 'gzip')).map(({ bytes }) => bytes.length), [0]);
 });
+
+test('lines of JSON: the last one can come without its line break', () => {
+  const body = read(at([[1, '{"response":"a","done":false,"model":"x"}\n{"response":"b","done":false,"model":"x"}\n'], [2, '{"response":"c","done":true,"model":"x"}']]), 'application/x-ndjson');
+  assert.deepEqual(body.events.map((each) => [each.at, each.words, each.last]), [[1, 'a', false], [1, 'b', false], [2, 'c', true]]);
+});
+
+test('the old way of the Vercel AI SDK', () => {
+  const body = read(at([[1, 'f:{"messageId":"x"}\n0:"Hel"\n'], [2, '0:"lo"\n'], [3, 'e:{"finishReason":"stop"}\nd:{"finishReason":"stop"}\n']]), 'text/plain; charset=utf-8');
+  assert.equal(body.kind, 'lines'); assert.equal(body.family, 'Vercel AI SDK');
+  assert.equal(body.events.map((each) => each.words).join(''), 'Hello'); assert.equal(body.events.at(-1).last, true);
+});

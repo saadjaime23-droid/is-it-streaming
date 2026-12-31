@@ -2,7 +2,7 @@
 
 # is-it-streaming
 
-**Why does my AI answer arrive all at once?**
+**Why does my AI's answer arrive all at once?**
 
 At home the words appear one by one. In production there is a long silence, and then everything. This measures when each piece arrives, finds out who is keeping them, and tells you what to write to fix it.
 
@@ -30,7 +30,7 @@ You need Node.js 20 or newer. It installs nothing else, and your keys go only to
 
 **It looks at the clock.** It asks as a browser would, compression included, and writes down when each piece can be read. Dots are silence, bars are words.
 
-**If the words come together, it asks again without compression.** If now they come one by one, the compression was keeping them. If the answer was not compressed, it tries with `Accept: text/event-stream`. That is at most one more request; with `--once` there is only one.
+**If the words arrive together, it asks again without compression.** If they now arrive one by one, the compression was holding them. If the answer was not compressed, it tries with `Accept: text/event-stream`. That is at most one more request; with `--once` there is only one.
 
 **With `--direct` it also asks the app itself**, without anybody in between, and compares:
 
@@ -44,7 +44,7 @@ npx github:saadjaime23-droid/is-it-streaming https://my.app/api/chat --direct ht
 
 | | |
 |---|---|
-| **Somebody hangs up in the middle** | After how long, whether it was silent, and who has that limit by default: 60 s in nginx and in the load balancers of AWS, 125 s in Cloudflare, 29 s in API Gateway |
+| **Somebody hangs up in the middle** | After how long, whether it was silent, and who has that limit by default: 60 s in nginx and AWS load balancers, 125 s in Cloudflare, 30 s in CloudFront, 29 s in API Gateway |
 | **Events cut in two** | A piece of the network is not an event. Code that does `JSON.parse` on each piece works at home and breaks in production |
 | **Big pieces, always of 4 or 8 KB** | Somebody sends when their buffer is full |
 | **The last event without its empty line** | The browser throws it away |
@@ -71,7 +71,7 @@ Turn your app off and put this one in its place:
 npx github:saadjaime23-droid/is-it-streaming serve --port 3000
 ```
 
-It is known to stream well. Ask for it at your public address: if there it arrives all at once, your proxy is the one.
+It is known to stream well. Then ask your public address: if it still arrives all at once, your proxy is to blame.
 
 | Address | What it does |
 |---|---|
@@ -92,8 +92,9 @@ The exit code is 0 if it streams, 1 if it does not, and 2 if nobody can tell. So
 
 ## What it does not see
 
-- What happens after the words arrive. If they come one by one and the screen shows them together, look in your code: a `await response.text()`, or a state that is only painted at the end.
+- What happens after the words arrive. If they arrive one by one and the screen shows them together, look in your code: an `await response.text()`, or a state that is only painted at the end.
 - HTTP/3 and WebSockets.
-- If the answer is over in less than half a second, nobody can tell. Ask for something longer.
+- Proxies that leave no trace, such as Traefik with its usual settings. It says that something on the way holds the answer, but not who.
+- If the answer is over in a third of a second, nobody can tell. Ask for something longer.
 
 [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · MIT © Jaime Saad

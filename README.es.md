@@ -44,7 +44,7 @@ npx github:saadjaime23-droid/is-it-streaming https://mi.app/api/chat --direct ht
 
 | | |
 |---|---|
-| **Alguien cuelga a la mitad** | Después de cuánto, si estaba en silencio, y quién tiene ese límite de fábrica: 60 s en nginx y en los balanceadores de AWS, 125 s en Cloudflare, 29 s en API Gateway |
+| **Alguien cuelga a la mitad** | Después de cuánto, si estaba en silencio, y quién tiene ese límite de fábrica: 60 s en nginx y en los balanceadores de AWS, 125 s en Cloudflare, 30 s en CloudFront, 29 s en API Gateway |
 | **Eventos partidos en dos** | Un pedazo de la red no es un evento. El código que hace `JSON.parse` con cada pedazo funciona en casa y se rompe en producción |
 | **Pedazos grandes, siempre de 4 u 8 KB** | Alguien manda cuando se llena su búfer |
 | **El último evento sin su línea vacía** | El navegador lo tira |
@@ -94,6 +94,7 @@ El código de salida es 0 si llega por pedazos, 1 si no, y 2 si no se puede sabe
 
 - Lo que pasa después de que llegan las palabras. Si vienen una por una y la pantalla las enseña juntas, busca en tu código: un `await response.text()`, o un estado que solo se pinta al final.
 - HTTP/3 y WebSockets.
-- Si la respuesta termina en menos de medio segundo, nadie puede saber. Pide algo más largo.
+- Los proxies que no dejan rastro, como Traefik con su configuración de siempre. Dice que algo en el camino detiene la respuesta, pero no quién.
+- Si la respuesta termina en un tercio de segundo, nadie puede saber. Pide algo más largo.
 
 [Contribuir](CONTRIBUTING.md) · [Cambios](CHANGELOG.md) · MIT © Jaime Saad

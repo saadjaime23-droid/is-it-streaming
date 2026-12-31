@@ -30,10 +30,19 @@ test('what each one is', () => {
   assert.equal(run(Array.from({ length: 12 }, (_, i) => [200 + i * 60, word().repeat(5)])).about.verdict, 'streams');
 });
 
+test('who gets tired before the first byte', () => {
+  const tired = (status, seconds) => run([[seconds * 1000, 'Application error']], { status, headed: seconds * 1000 });
+  assert.match(tired(503, 30.1).about.tired.who, /Heroku/); assert.match(tired(504, 60.2).about.tired.who, /nginx/); assert.match(tired(524, 125.3).about.tired.who, /Cloudflare/); assert.match(tired(504, 29.1).about.tired.who, /API Gateway/);
+  assert.equal(tired(503, 2).about.tired, null); assert.equal(tired(500, 30.1).about.tired, null);
+});
+
 test('who hangs up after how long', () => {
   const quiet = (seconds) => run([[1000, word()]], { how: 'cut', end: 1000 + seconds * 1000 }).about.cut.clock?.who;
   assert.match(quiet(60.1), /nginx/);
   assert.match(quiet(125.4), /Cloudflare/);
+  assert.match(quiet(30.2), /CloudFront/);
+  // Thirty seconds of talking are not a silence of thirty seconds.
+  assert.equal(run(flowing(480, 62), { how: 'cut', end: 30100 }).about.cut.clock, null);
   assert.equal(quiet(42), undefined);
   // It was talking until the end: what matters is the whole time, and not the silence.
   assert.match(run(flowing(480, 60), { how: 'cut', end: 29050 }).about.cut.clock.who, /API Gateway/);

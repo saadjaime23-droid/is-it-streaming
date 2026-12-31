@@ -78,8 +78,8 @@ export function terminal(found, { color = false, width = 80 } = {}) {
     else if (/:generateContent/i.test(result.url)) say('Gemini streams at another address: change :generateContent to :streamGenerateContent?alt=sse');
     else say('The app waits for the whole answer and then sends it. Ask the model with stream: true, and pass on each piece as it comes.');
     out.push('');
-  } else if (verdict === 'short') { say('Everything was over in less than half a second. Ask for something longer, such as "write 300 words about the sea".'); out.push(''); }
-  else if (verdict === 'refused' || verdict === 'empty') { const text = (body?.text ?? '').trim().slice(0, 600); if (text) { say(text, '    '); out.push(''); } }
+  } else if (verdict === 'short') { say('Everything was over at once. Ask for something longer, such as "write 300 words about the sea".'); out.push(''); }
+  else if (verdict === 'refused' || verdict === 'empty') { if (about.tired) { say(`It said so after ${seconds(result.headed)}, which is how long ${about.tired.who} waits for the first byte. Answer at once with the headers and a comment (": ping" and an empty line), and then ask the model.`); out.push(''); } const text = (body?.text ?? '').trim().slice(0, 600); if (text) { say(text, '    '); out.push(''); } }
 
   for (const { text, quiet } of found.notes) if (!quiet || good) { const [head, ...rest] = wrap(text, room, '    ').split('\n'); out.push(`  ${quiet ? dim('i') : yellow('!')} ${head.trimStart()}`, ...rest); }
   if (found.notes.some(({ quiet }) => !quiet || good)) out.push('');

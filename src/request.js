@@ -74,7 +74,8 @@ export async function request({ url, method = 'GET', headers = {}, body = null, 
       session = http2.connect(target.origin, { createConnection: () => socket });
       session.on('error', (error) => finish('cut', error));
       const own = Object.fromEntries(Object.entries(headers).filter(([name]) => !ONLY_1.test(name)).map(([name, value]) => [name.toLowerCase(), value]));
-      stream = session.request({ ':method': method, ':path': `${target.pathname}${target.search}`, ...(headers.Host || headers.host ? { ':authority': headers.Host ?? headers.host } : {}), ...own }, { endStream: !body });
+      const named = Object.entries(headers).find(([name]) => /^host$/i.test(name))?.[1];
+      stream = session.request({ ':method': method, ':path': `${target.pathname}${target.search}`, ...(named ? { ':authority': named } : {}), ...own }, { endStream: !body });
       stream.on('response', (got) => { Object.assign(result, { status: got[':status'], headers: Object.fromEntries(Object.entries(got).filter(([name]) => !name.startsWith(':')).map(([name, value]) => [name, String(value)])), headed: at() }); });
       listen(stream);
       if (body) stream.end(body);
